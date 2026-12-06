@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { listEntries } from '@/lib/api';
+import { loadResurfaceOn, saveResurfaceOn } from '@/lib/prefs';
 import { loadSettings, normalizeUrl, saveSettings } from '@/lib/settings';
 import { useColors } from '@/lib/theme';
 
@@ -13,6 +14,11 @@ export default function SettingsScreen() {
   const [token, setToken] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resurfaceOn, setResurfaceOn] = useState(true);
+
+  useEffect(() => {
+    loadResurfaceOn().then(setResurfaceOn);
+  }, []);
 
   useEffect(() => {
     loadSettings().then((s) => {
@@ -85,6 +91,29 @@ export default function SettingsScreen() {
         style={({ pressed }) => [styles.button, { backgroundColor: c.ink, opacity: busy || pressed ? 0.6 : 1 }]}>
         <Text style={[styles.buttonText, { color: c.paper }]}>{busy ? '확인 중…' : '저장'}</Text>
       </Pressable>
+
+      {/* 이 기기에서만 쓰는 화면 설정. 저장 버튼 없이 바로 반영된다 */}
+      <View style={[styles.toggle, { borderTopColor: c.rule }]}>
+        <View style={styles.toggleText}>
+          <Text style={[styles.toggleLabel, { color: c.ink }]}>이맘때 기록</Text>
+          <Text style={[styles.message, { color: c.muted }]}>
+            앱을 열면 1주·한 달 전 이맘때 쓴 기록 하나를 쓰는 칸 아래에 보여 줘요.
+          </Text>
+        </View>
+        <Switch
+          accessibilityLabel="이맘때 기록 보이기"
+          value={resurfaceOn}
+          onValueChange={(on) => {
+            setResurfaceOn(on);
+            saveResurfaceOn(on);
+          }}
+          trackColor={{ false: c.rule, true: c.muted }}
+          thumbColor={c.paper}
+          // 웹(react-native-web)은 켜진 손잡이에 청록색 기본값을 쓴다. 거의 흑백으로 맞춘다 (§5)
+          {...(Platform.OS === 'web' && ({ activeThumbColor: c.ink } as object))}
+        />
+      </View>
+
       {/* ZeroForge 이름은 여기에만 작게 (UI_CONCEPT §3-3) */}
       <Text style={[styles.brand, { color: c.muted }]}>ZeroForge</Text>
     </ScrollView>
@@ -99,5 +128,15 @@ const styles = StyleSheet.create({
   message: { fontSize: 14 },
   button: { borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
   buttonText: { fontSize: 16, fontWeight: '600' },
+  toggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 20,
+    marginTop: 8,
+  },
+  toggleText: { flex: 1, gap: 4 },
+  toggleLabel: { fontSize: 15 },
   brand: { fontSize: 12, letterSpacing: 0.5, textAlign: 'center', marginTop: 24 },
 });

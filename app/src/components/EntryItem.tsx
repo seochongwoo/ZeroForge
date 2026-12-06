@@ -56,7 +56,7 @@ type Props = {
 };
 
 /** 옛 기록을 그 자리에 조용히 놓는다: 날짜 + 내용, 왼쪽 가는 선 */
-function QuotedEntry({ entry }: { entry: EntryRef }) {
+export function QuotedEntry({ entry }: { entry: EntryRef }) {
   const c = useColors();
   const layout = useLayout();
   return (

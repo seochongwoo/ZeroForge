@@ -110,6 +110,16 @@ export function getRelated(settings: ServerSettings, entryId: string, limit = 3)
   return request(settings, `/entries/${entryId}/context?limit=${limit}`);
 }
 
+// ---- 이맘때 기록. AI가 만든 글이 아니라 내 옛 말을 그대로 돌려준다 ----
+
+/** days_ago: 어느 창에서 왔는지 (7, 30, 90, 365) */
+export type Resurfaced = { entry: Entry; days_ago: number };
+
+/** 1년·석 달·한 달·1주 전 이맘때 쓴 기록 하나. 없으면 빈 목록. now는 시간대가 붙은 기기 시각 */
+export function getResurface(settings: ServerSettings, now: string): Promise<Resurfaced[]> {
+  return request(settings, `/entries/resurface?now=${encodeURIComponent(now)}`);
+}
+
 /** 이름 관련 실패를 짧은 안내로 */
 export function namingErrorMessage(e: unknown): string {
   if (e instanceof ApiError) {

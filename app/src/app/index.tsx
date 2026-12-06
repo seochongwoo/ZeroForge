@@ -6,9 +6,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EntryItem, type Row } from '@/components/EntryItem';
 import { NameIndex } from '@/components/NameIndex';
+import { ResurfaceCard } from '@/components/Resurface';
 import { DateDivider, shortDate, toStream, type StreamItem } from '@/components/Stream';
-import { listEntries, listNamings, type Entry, type EntryRef, type Naming, type NewEntry } from '@/lib/api';
-import { enqueue, flushOutbox, loadDraft, loadOutbox, saveDraft } from '@/lib/outbox';
+import {
+  getResurface,
+  listEntries,
+  listNamings,
+  type Entry,
+  type EntryRef,
+  type Naming,
+  type NewEntry,
+  type Resurfaced,
+} from '@/lib/api';
+import { enqueue, flushOutbox, loadDraft, loadOutbox, nowWithOffset, saveDraft } from '@/lib/outbox';
+import { hideToday, isHiddenToday, loadResurfaceOn } from '@/lib/prefs';
 import { loadSettings, type ServerSettings } from '@/lib/settings';
 import { COLUMN_MAX, fonts, noOutline, useColors, useLayout } from '@/lib/theme';
 
@@ -30,6 +41,8 @@ export default function WriteScreen() {
   // 이어 쓰기: 지금 쓰는 글이 이어질 옛 기록
   const [continuing, setContinuing] = useState<EntryRef | null>(null);
   const listRef = useRef<FlatList<StreamItem>>(null);
+  // 이맘때 기록 하나 (없으면 null)
+  const [then, setThen] = useState<Resurfaced | null>(null);
   const loadingMore = useRef(false);
   const expandedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -67,6 +80,17 @@ export default function WriteScreen() {
     }
   }, []);
 
+  const reloadThen = useCallback(async () => {
+    const s = settingsRef.current;
+    if (!s) return;
+    try {
+      const found = (await loadResurfaceOn()) ? (await getResurface(s, nowWithOffset()))[0] : undefined;
+      setThen(found && !(await isHiddenToday(found.entry.id)) ? found : null);
+    } catch {
+      // 못 불러오면 조용히 없는 것으로. 쓰기에는 영향이 없다
+    }
+  }, []);
+
   const sync = useCallback(async () => {
     const s = settingsRef.current;
     if (!s) return;
@@ -75,7 +99,8 @@ export default function WriteScreen() {
     await refreshPending();
     await reloadFirstPage();
     await reloadNamings();
-  }, [refreshPending, reloadFirstPage, reloadNamings]);
+    await reloadThen();
+  }, [refreshPending, reloadFirstPage, reloadNamings, reloadThen]);
 
   // 설정 화면에서 돌아올 때마다 설정을 다시 읽는다
   useFocusEffect(
@@ -149,7 +174,7 @@ export default function WriteScreen() {
   }
 
   // 펼친 기록에서 "이어 쓰기": 쓰는 칸으로 올라가 그 기록에 이어서 쓴다. 쓰던 글은 그대로 둔다
-  const startContinue = useCallback((row: Row) => {
+  const startContinue = useCallback((row: EntryRef) => {
     setContinuing({ id: row.id, content: row.content, written_at: row.written_at });
     setExpandedId(null);
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
@@ -280,6 +305,16 @@ export default function WriteScreen() {
               <View>
                 {writeBox}
                 {!layout.sideNames && <NameIndex namings={namings} variant="row" />}
+                {then && (
+                  <ResurfaceCard
+                    item={then}
+                    onContinue={startContinue}
+                    onHide={() => {
+                      hideToday(then.entry.id);
+                      setThen(null);
+                    }}
+                  />
+                )}
               </View>
             }
             onEndReached={loadMore}
