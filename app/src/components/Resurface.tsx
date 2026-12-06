@@ -20,9 +20,10 @@ type Props = {
 export function ResurfaceCard({ item, onContinue, onHide }: Props) {
   const c = useColors();
   return (
-    <View style={styles.wrap} accessibilityLabel="이맘때 기록">
+    // 흐름의 기록들과 구분되게, 입력칸과 같은 종이색 바탕 + 가는 테두리. 불씨색은 쓰지 않는다 (서기·열린 질문 전용, §5)
+    <View style={[styles.wrap, { backgroundColor: c.surface, borderColor: c.rule }]} accessibilityLabel="이맘때 기록">
       <View style={styles.head}>
-        <Text style={[styles.label, { color: c.muted }]}>{WHEN[item.days_ago] ?? '예전'} 이맘때</Text>
+        <Text style={[styles.label, styles.when, { color: c.ink }]}>{WHEN[item.days_ago] ?? '예전'} 이맘때</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="오늘은 그만 보기" onPress={onHide} hitSlop={10}>
           <Text style={[styles.label, { color: c.muted }]}>×</Text>
         </Pressable>
@@ -41,9 +42,10 @@ export function ResurfaceCard({ item, onContinue, onHide }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 8, paddingTop: 16, paddingBottom: 8 },
+  wrap: { gap: 8, marginTop: 12, marginBottom: 4, padding: 14, borderWidth: 1, borderRadius: 8 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { fontSize: 13 },
+  when: { fontWeight: '600' },
   continueButton: { alignSelf: 'flex-start' },
   continueText: { fontSize: 14, textDecorationLine: 'underline' },
 });
