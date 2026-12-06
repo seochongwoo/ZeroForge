@@ -40,7 +40,7 @@ async function writeOutbox(items: NewEntry[]): Promise<void> {
 }
 
 /** 시간대가 붙은 ISO 문자열 (예: 2026-11-06T14:00:00.000+09:00). 쓴 순간의 기기 시각. */
-function nowWithOffset(): string {
+export function nowWithOffset(): string {
   const d = new Date();
   const offsetMin = -d.getTimezoneOffset();
   const sign = offsetMin >= 0 ? '+' : '-';

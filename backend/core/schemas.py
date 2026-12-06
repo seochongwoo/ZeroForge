@@ -108,6 +108,13 @@ class NamingDetail(NamingOut):
     entries: list[EntryOut]
 
 
+class ResurfaceOut(Schema):
+    """이맘때 기록. days_ago는 어느 창에서 왔는지(7, 30, 90, 365)이고, 화면의 "1주 전 이맘때" 같은 말에 쓴다."""
+
+    entry: EntryOut
+    days_ago: int
+
+
 class ContextItemOut(Schema):
     """검색 계층 실험용 (Step 8-2). 점수는 기록끼리의 거리일 뿐, 평가가 아니다 (P1)."""
 

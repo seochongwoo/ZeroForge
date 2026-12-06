@@ -1,6 +1,6 @@
 import base64
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -14,7 +14,7 @@ from .auth import TokenAuth
 from .embeddings import EmbeddingUnavailable
 from .models import Entry, EntryLink, Naming, NamingLink, NamingVersion
 from .retrieval import MIN_SIMILARITY, get_history_context
-from .schemas import ContextItemOut, EntryIn, EntryOut, EntryPage, NameIn, NamingDetail, NamingOut
+from .schemas import ContextItemOut, EntryIn, EntryOut, EntryPage, NameIn, NamingDetail, NamingOut, ResurfaceOut
 
 api = NinjaAPI(title="ZeroForge", version="0.1", auth=TokenAuth(), urls_namespace="api")
 
@@ -81,6 +81,34 @@ def list_entries(request, cursor: str | None = None, limit: int = Query(50, ge=1
     next_cursor = encode_cursor(items[limit - 1]) if len(items) > limit else None
     return {"items": items[:limit], "next_cursor": next_cursor}
 
+
+
+# 이맘때 기록: 먼 과거부터 본다. 오래된 내 말일수록 "어?"가 크다
+RESURFACE_WINDOWS = (365, 90, 30, 7)
+# 그날 앞뒤로 이만큼까지 이맘때로 본다
+RESURFACE_SLACK = timedelta(days=1)
+
+
+@api.get("/entries/resurface", response=list[ResurfaceOut])
+def resurface(request, now: datetime):
+    """이맘때 기록 하나 (없으면 빈 목록). AI가 만든 글이 아니라 내 옛 말을 그대로 돌려준다.
+
+    1년·석 달·한 달·1주 전 순서로 보고, 처음 찾은 창에서 그때와 시각이 가장 가까운 기록 하나.
+    now는 기기의 지금 시각(시간대 포함). 개수나 빈도는 돌려주지 않는다 (P4).
+    """
+    if now.tzinfo is None:
+        raise HttpError(422, "now에는 시간대가 있어야 합니다")
+    for days in RESURFACE_WINDOWS:
+        target = now - timedelta(days=days)
+        candidates = list(
+            entries_with_namings().filter(
+                written_at__gte=target - RESURFACE_SLACK, written_at__lte=target + RESURFACE_SLACK
+            )
+        )
+        if candidates:
+            best = min(candidates, key=lambda e: (abs(e.written_at - target), e.id))
+            return [{"entry": best, "days_ago": days}]
+    return []
 
 
 @api.get("/entries/{entry_id}/context", response={200: list[ContextItemOut], 503: dict})
