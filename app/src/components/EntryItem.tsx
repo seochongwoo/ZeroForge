@@ -14,7 +14,9 @@ import {
   type NewEntry,
   type Source,
 } from '@/lib/api';
+import { ColorDot } from '@/components/Color';
 import { shortDate } from '@/components/Stream';
+import { useColorOn } from '@/lib/prefs';
 import type { ServerSettings } from '@/lib/settings';
 import { finePointer, fonts, noOutline, useColors, useLayout } from '@/lib/theme';
 
@@ -59,16 +61,24 @@ type Props = {
 export function QuotedEntry({ entry }: { entry: EntryRef }) {
   const c = useColors();
   const layout = useLayout();
+  const colorOn = useColorOn();
+  // 색만 남긴 기록은 설정과 상관없이 색을 보인다: 그게 기록의 전부라서
+  const showColor = entry.color && (colorOn || !entry.content);
   return (
     <View style={[styles.relatedItem, { borderLeftColor: c.rule }]}>
-      <Text style={[styles.relatedDate, { color: c.muted }]}>{shortDate(entry.written_at)}</Text>
-      <Text
-        style={[
-          layout.desktop ? styles.relatedTextDesktop : styles.relatedText,
-          { color: c.ink, fontFamily: fonts.serif },
-        ]}>
-        {entry.content}
-      </Text>
+      <View style={styles.relatedHead}>
+        <Text style={[styles.relatedDate, { color: c.muted }]}>{shortDate(entry.written_at)}</Text>
+        {showColor && <ColorDot color={entry.color!} size={entry.content ? 8 : 16} />}
+      </View>
+      {!!entry.content && (
+        <Text
+          style={[
+            layout.desktop ? styles.relatedTextDesktop : styles.relatedText,
+            { color: c.ink, fontFamily: fonts.serif },
+          ]}>
+          {entry.content}
+        </Text>
+      )}
     </View>
   );
 }
@@ -159,6 +169,14 @@ export function EntryItem({
     if (e.nativeEvent.key === 'Escape') onToggle();
   }
 
+  const colorOn = useColorOn();
+  const pendingMark = item.pending && (
+    // ○ = 아직 기기에만 있음. 경고색 없이 조용히 (§4-2)
+    <Text style={{ color: c.muted }} accessibilityLabel="아직 기기에만 있음">
+      {'○ '}
+    </Text>
+  );
+
   const nameStyle = [styles.name, { color: c.ink, fontSize: layout.name, fontFamily: fonts.sans }];
 
   return (
@@ -179,15 +197,25 @@ export function EntryItem({
             ↳ {continues.map((r) => shortDate(r.written_at)).join(', ')} 기록에 이어서
           </Text>
         )}
-        <Text style={[styles.content, layout.body, { color: c.ink, fontFamily: fonts.serif }]}>
-          {item.pending && (
-            // ○ = 아직 기기에만 있음. 경고색 없이 조용히 (§4-2)
-            <Text style={{ color: c.muted }} accessibilityLabel="아직 기기에만 있음">
-              {'○ '}
-            </Text>
-          )}
-          {item.content}
-        </Text>
+        {item.content ? (
+          <Text style={[styles.content, layout.body, { color: c.ink, fontFamily: fonts.serif }]}>
+            {pendingMark}
+            {/* 글과 함께 고른 색은 첫 줄 앞에 작은 점 하나로 (○와 같은 자리) */}
+            {colorOn && item.color && (
+              <>
+                <ColorDot color={item.color} size={MARK_DOT} style={styles.inlineDot} />
+                {'  '}
+              </>
+            )}
+            {item.content}
+          </Text>
+        ) : (
+          // 색만 남긴 기록: 글 한 줄 높이에 색 하나
+          <View style={[styles.colorOnly, { height: layout.body.lineHeight }]}>
+            {item.pending && <Text style={[layout.body, { color: c.muted }]}>{'○ '}</Text>}
+            {item.color && <ColorDot color={item.color} size={20} />}
+          </View>
+        )}
       </Pressable>
 
       {attached.length > 0 && (
@@ -310,7 +338,13 @@ export function EntryItem({
   );
 }
 
+const MARK_DOT = 9;
+
 const styles = StyleSheet.create({
+  // 글자 가운데 높이에 맞춘다
+  inlineDot: { marginBottom: 2 },
+  colorOnly: { flexDirection: 'row', alignItems: 'center' },
+  relatedHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   row: { paddingVertical: 12, gap: 6 },
   meta: { fontSize: 13, marginBottom: 4 },
   content: {},

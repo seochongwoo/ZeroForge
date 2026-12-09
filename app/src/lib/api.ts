@@ -7,12 +7,14 @@ export type NewEntry = {
   content: string;
   source: Source;
   written_at: string;
+  /** 고른 색 (#RRGGBB). 색만 남긴 기록이면 content가 비어 있다 */
+  color?: string | null;
   /** 이어 쓰기: 이 기록이 이어지는 옛 기록 id */
   continues?: string[];
 };
 
 /** 이어진 기록을 그 자리에서 보여주기 위한 최소한 */
-export type EntryRef = { id: string; content: string; written_at: string };
+export type EntryRef = { id: string; content: string; color?: string | null; written_at: string };
 
 /** 기록에 붙은 이름 (지금 이름) */
 export type NamingRef = { id: string; label: string };

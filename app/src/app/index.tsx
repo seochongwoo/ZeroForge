@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ColorButton, ColorDot, ColorPicker } from '@/components/Color';
 import { EntryItem, type Row } from '@/components/EntryItem';
 import { NameIndex } from '@/components/NameIndex';
 import { ResurfaceCard } from '@/components/Resurface';
@@ -19,7 +20,7 @@ import {
   type Resurfaced,
 } from '@/lib/api';
 import { enqueue, flushOutbox, loadDraft, loadOutbox, nowWithOffset, saveDraft } from '@/lib/outbox';
-import { hideToday, isHiddenToday, loadResurfaceOn } from '@/lib/prefs';
+import { hideToday, isHiddenToday, loadResurfaceOn, useColorOn } from '@/lib/prefs';
 import { loadSettings, type ServerSettings } from '@/lib/settings';
 import { COLUMN_MAX, fonts, noOutline, useColors, useLayout } from '@/lib/theme';
 
@@ -43,6 +44,11 @@ export default function WriteScreen() {
   const listRef = useRef<FlatList<StreamItem>>(null);
   // 이맘때 기록 하나 (없으면 null)
   const [then, setThen] = useState<Resurfaced | null>(null);
+  // 색 남기기 (설정에서 켰을 때만)
+  const colorOn = useColorOn();
+  const [color, setColor] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const chosenColor = colorOn ? color : null;
   const loadingMore = useRef(false);
   const expandedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -147,12 +153,16 @@ export default function WriteScreen() {
   }
 
   async function onSave() {
-    if (!text.trim()) return;
-    const content = text;
+    // 글이 없어도 색을 골랐으면 남긴다
+    if (!text.trim() && !chosenColor) return;
+    const content = text.trim() ? text : '';
     const continues = continuing ? [continuing.id] : [];
+    const picked = chosenColor;
     setText('');
     setContinuing(null);
-    await enqueue(content, continues);
+    setColor(null);
+    setPickerOpen(false);
+    await enqueue(content, continues, picked);
     await refreshPending();
     inputRef.current?.focus();
     sync();
@@ -175,7 +185,7 @@ export default function WriteScreen() {
 
   // 펼친 기록에서 "이어 쓰기": 쓰는 칸으로 올라가 그 기록에 이어서 쓴다. 쓰던 글은 그대로 둔다
   const startContinue = useCallback((row: EntryRef) => {
-    setContinuing({ id: row.id, content: row.content, written_at: row.written_at });
+    setContinuing({ id: row.id, content: row.content, color: row.color, written_at: row.written_at });
     setExpandedId(null);
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
     setTimeout(() => inputRef.current?.focus(), 50);
@@ -196,7 +206,7 @@ export default function WriteScreen() {
         ...p,
         continues: (continues ?? []).flatMap((id) => {
           const ref = known.get(id);
-          return ref ? [{ id: ref.id, content: ref.content, written_at: ref.written_at }] : [];
+          return ref ? [{ id: ref.id, content: ref.content, color: ref.color, written_at: ref.written_at }] : [];
         }),
         pending: true,
       }));
@@ -204,7 +214,7 @@ export default function WriteScreen() {
     return [...local.reverse(), ...remote];
   }, [entries, pending]);
 
-  const canSave = text.trim().length > 0;
+  const canSave = text.trim().length > 0 || chosenColor !== null;
   const stream = useMemo(() => toStream(rows), [rows]);
 
   // 웹: Ctrl/⌘ + Enter로 남기기 (§4-1)
@@ -232,9 +242,13 @@ export default function WriteScreen() {
               <Text style={[styles.continuingLabel, { color: c.muted }]}>×</Text>
             </Pressable>
           </View>
-          <Text numberOfLines={2} style={[styles.continuingText, { color: c.ink, fontFamily: fonts.serif }]}>
-            {continuing.content}
-          </Text>
+          {continuing.content ? (
+            <Text numberOfLines={2} style={[styles.continuingText, { color: c.ink, fontFamily: fonts.serif }]}>
+              {continuing.content}
+            </Text>
+          ) : (
+            continuing.color && <ColorDot color={continuing.color} size={16} style={styles.continuingDot} />
+          )}
         </View>
       )}
       <TextInput
@@ -261,8 +275,20 @@ export default function WriteScreen() {
         autoFocus
         textAlignVertical="top"
       />
+      {colorOn && pickerOpen && (
+        <ColorPicker
+          value={color}
+          onChange={(v) => {
+            setColor(v);
+            setPickerOpen(false);
+          }}
+        />
+      )}
       <View style={styles.actions}>
-        {notice ? <Text style={[styles.notice, { color: c.muted }]}>{notice}</Text> : <View />}
+        <View style={styles.actionsLeft}>
+          {colorOn && <ColorButton color={color} open={pickerOpen} onPress={() => setPickerOpen((o) => !o)} />}
+          {notice && <Text style={[styles.notice, { color: c.muted }]}>{notice}</Text>}
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityHint={Platform.OS === 'web' ? 'Ctrl 또는 ⌘ + Enter' : undefined}
@@ -367,6 +393,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 10,
   },
+  actionsLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   notice: { flex: 1, fontSize: 13 },
   button: { borderRadius: 6, paddingVertical: 9, paddingHorizontal: 20 },
   buttonText: { fontSize: 15, fontWeight: '600' },
@@ -375,4 +402,5 @@ const styles = StyleSheet.create({
   continuingHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   continuingLabel: { fontSize: 13 },
   continuingText: { fontSize: 15, lineHeight: 24 },
+  continuingDot: { marginVertical: 4 },
 });

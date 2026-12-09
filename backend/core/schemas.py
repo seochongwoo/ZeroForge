@@ -3,24 +3,32 @@ from typing import Literal
 from uuid import UUID
 
 from ninja import Schema
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 
 class EntryIn(Schema):
     id: UUID
-    content: str
+    content: str = ""
     source: Literal["web", "ios", "android"]
     written_at: datetime
+    # 고른 색. 바탕 팔레트는 앱에 있고, 서버는 형식만 본다 (팔레트가 바뀌어도 옛 색은 그대로 남는다)
+    color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     # 이어 쓰기: 이 기록이 이어지는 옛 기록들. 서버에 아직 없는 id는 건너뛴다
     continues: list[UUID] = Field(default_factory=list, max_length=5)
 
-    @field_validator("content")
+    @field_validator("color")
     @classmethod
-    def not_blank(cls, v: str) -> str:
-        # 아무리 짧아도 되지만, 비어 있으면 기록이 아니다
-        if not v.strip():
-            raise ValueError("content가 비어 있습니다")
-        return v
+    def upper_color(cls, v: str | None) -> str | None:
+        return v.upper() if v else v
+
+    @model_validator(mode="after")
+    def not_blank(self):
+        # 아무리 짧아도 되지만, 글도 색도 없으면 기록이 아니다. 글이 공백뿐이면 색만 남긴 기록으로 본다
+        if not self.content.strip():
+            if not self.color:
+                raise ValueError("content가 비어 있습니다")
+            self.content = ""
+        return self
 
     @field_validator("written_at")
     @classmethod
@@ -40,12 +48,14 @@ class EntryRef(Schema):
 
     id: UUID
     content: str
+    color: str | None
     written_at: datetime
 
 
 class EntryOut(Schema):
     id: UUID
     content: str
+    color: str | None
     source: str
     written_at: datetime
     created_at: datetime

@@ -18,10 +18,13 @@ class Entry(models.Model):
 
     # 클라이언트가 생성한다. 오프라인에서 쓴 기록을 다시 보내도 중복 저장되지 않게 하기 위해서다.
     id = models.UUIDField(primary_key=True)
-    content = models.TextField()
+    # 색만 남긴 기록이면 비어 있다 (그때는 color가 있다)
+    content = models.TextField(blank=True)
     source = models.CharField(max_length=16, choices=Source.choices)
     # 기기에서 실제로 쓴 시각. 늦게 동기화돼도 기록의 시간은 쓴 순간이다.
     written_at = models.DateTimeField()
+    # 글 대신, 또는 글과 함께 고른 색 (#RRGGBB). 이름을 붙이지 않는다: "기쁨=노랑" 같은 뜻은 내가 정한다 (P2)
+    color = models.CharField(max_length=7, null=True, blank=True)
     # 서버에 도착한 시각
     created_at = models.DateTimeField(auto_now_add=True)
 
