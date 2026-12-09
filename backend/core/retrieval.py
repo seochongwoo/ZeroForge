@@ -42,7 +42,10 @@ def ensure_embeddings() -> int:
     쓰기 경로에는 넣지 않는다: 공급사가 멈춰도 기록 저장은 늦어지거나 실패하면 안 된다.
     """
     model = embeddings.current_model()
-    missing = list(Entry.objects.exclude(embedding__model=model).order_by("written_at", "id"))
+    # 색만 남긴 기록은 의미를 잴 글이 없다
+    missing = list(
+        Entry.objects.exclude(embedding__model=model).exclude(content="").order_by("written_at", "id")
+    )
     if not missing:
         return 0
     vectors = embeddings.embed_texts([e.content for e in missing])
@@ -69,7 +72,7 @@ def get_history_context(
     그래서 남는 것이 없으면 빈 목록 (P3).
     고정한 기록(develop_plan에 적힌 세 번째 신호)은 고정 기능이 생기면 더한다.
     """
-    if not Entry.objects.filter(written_at__lt=entry.written_at).exists():
+    if not entry.content or not Entry.objects.filter(written_at__lt=entry.written_at).exists():
         return []
     ensure_embeddings()
     query = EntryEmbedding.objects.get(entry=entry).vector

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { listEntries } from '@/lib/api';
-import { loadResurfaceOn, saveResurfaceOn } from '@/lib/prefs';
+import { loadColorOn, loadResurfaceOn, saveColorOn, saveResurfaceOn } from '@/lib/prefs';
 import { loadSettings, normalizeUrl, saveSettings } from '@/lib/settings';
 import { useColors } from '@/lib/theme';
 
@@ -15,10 +15,19 @@ export default function SettingsScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resurfaceOn, setResurfaceOn] = useState(true);
+  const [colorOn, setColorOn] = useState(false);
 
   useEffect(() => {
     loadResurfaceOn().then(setResurfaceOn);
+    loadColorOn().then(setColorOn);
   }, []);
+
+  const switchColors = {
+    trackColor: { false: c.rule, true: c.muted },
+    thumbColor: c.paper,
+    // 웹(react-native-web)은 켜진 손잡이에 청록색 기본값을 쓴다. 거의 흑백으로 맞춘다 (§5)
+    ...(Platform.OS === 'web' && ({ activeThumbColor: c.ink } as object)),
+  };
 
   useEffect(() => {
     loadSettings().then((s) => {
@@ -107,10 +116,26 @@ export default function SettingsScreen() {
             setResurfaceOn(on);
             saveResurfaceOn(on);
           }}
-          trackColor={{ false: c.rule, true: c.muted }}
-          thumbColor={c.paper}
-          // 웹(react-native-web)은 켜진 손잡이에 청록색 기본값을 쓴다. 거의 흑백으로 맞춘다 (§5)
-          {...(Platform.OS === 'web' && ({ activeThumbColor: c.ink } as object))}
+          {...switchColors}
+        />
+      </View>
+      {/* 같은 묶음이라 구분선 없이 이어 둔다 */}
+      <View style={[styles.toggle, styles.toggleNext]}>
+        <View style={styles.toggleText}>
+          <Text style={[styles.toggleLabel, { color: c.ink }]}>색 남기기</Text>
+          <Text style={[styles.message, { color: c.muted }]}>
+            쓰는 칸 옆 동그라미로 지금과 가까운 색을 골라요. 글 없이 색만 남겨도 돼요. 끄면 색이 흐름에서 숨고, 색만
+            남긴 기록은 그대로 보여요.
+          </Text>
+        </View>
+        <Switch
+          accessibilityLabel="색 남기기 켜기"
+          value={colorOn}
+          onValueChange={(on) => {
+            setColorOn(on);
+            saveColorOn(on);
+          }}
+          {...switchColors}
         />
       </View>
 
@@ -136,6 +161,7 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     marginTop: 8,
   },
+  toggleNext: { borderTopWidth: 0, paddingTop: 0, marginTop: 0 },
   toggleText: { flex: 1, gap: 4 },
   toggleLabel: { fontSize: 15 },
   brand: { fontSize: 12, letterSpacing: 0.5, textAlign: 'center', marginTop: 24 },
