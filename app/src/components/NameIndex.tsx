@@ -6,7 +6,7 @@ import { fonts, useColors, useLayout } from '@/lib/theme';
 
 type Props = {
   namings: Naming[];
-  /** column: 데스크톱 왼쪽 칸, row: 휴대폰·태블릿에서 입력창 아래 가로 한 줄 */
+  /** column: 데스크톱 왼쪽 칸, row: 휴대폰에서 흐름 위 가로 한 줄 */
   variant: 'column' | 'row';
   /** 이름 화면에서: 지금 보고 있는 이름. 굵게 보이고, 다른 이름을 누르면 화면을 쌓지 않고 바꿔 끼운다 */
   currentId?: string;
@@ -23,7 +23,7 @@ export function NameIndex({ namings, variant, currentId, topOffset = 48 }: Props
   const open = (id: string) => {
     if (id === currentId) return;
     const href = { pathname: '/names/[id]', params: { id } } as const;
-    // 이름에서 이름으로 옮겨 갈 때는 쌓지 않는다: 뒤로 한 번이면 쓰는 화면
+    // 이름에서 이름으로 옮겨 갈 때는 쌓지 않는다: 뒤로 한 번이면 지난 기록
     if (currentId) router.replace(href);
     else router.push(href);
   };
