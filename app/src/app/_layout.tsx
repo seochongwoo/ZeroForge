@@ -11,6 +11,8 @@ export default function RootLayout() {
       <Stack>
         {/* 첫 화면 = 입력창. 헤더도 없다 */}
         <Stack.Screen name="index" options={{ headerShown: false, title: 'ZeroForge' }} />
+        {/* 나란한 두 자리를 오가는 것이라, 화면이 밀려 들어오는 움직임은 두지 않는다 */}
+        <Stack.Screen name="past" options={{ headerShown: false, title: '지난 기록', animation: 'none' }} />
         <Stack.Screen name="settings" options={{ title: '설정' }} />
         <Stack.Screen name="names/[id]" options={{ title: '이름' }} />
       </Stack>

@@ -170,8 +170,8 @@ export default function NamingScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: c.paper }]}>
       <Stack.Screen options={{ title: naming?.label ?? '이름' }} />
-      <View style={[styles.frame, layout.sideNames && styles.framePadded]}>
-        {/* 쓰는 화면과 같은 자리에 같은 이름 목록: 이름 사이를 바로 오간다 */}
+      <View style={[styles.frame, layout.sideNames && styles.framePadded, layout.desktop && styles.frameCentered]}>
+        {/* 지난 기록과 같은 자리에 같은 이름 목록: 이름 사이를 바로 오간다 */}
         {layout.sideNames && (
           <View style={{ width: layout.asideWidth }}>
             <NameIndex namings={namings} variant="column" currentId={id} topOffset={24} />
@@ -213,6 +213,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   frame: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 32 },
   framePadded: { paddingLeft: 16 },
+  // 양쪽 여백을 같게: 쓰기 화면과 본문 위치가 어긋나지 않게
+  frameCentered: { paddingRight: 16 },
   column: { flex: 1, maxWidth: COLUMN_MAX, paddingHorizontal: 16 },
   header: { paddingVertical: 20, gap: 12 },
   history: {
