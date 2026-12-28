@@ -83,7 +83,7 @@ export function QuotedEntry({ entry }: { entry: EntryRef }) {
   );
 }
 
-/** 기록 하나. 누르면 그 자리에서 펼쳐지고, 펼친 곳에서 이름을 붙인다 (UI_CONCEPT §4-3, §4-4). */
+/** 기록 하나. 누르면 그 자리에서 펼쳐진다. 이름 칸은 "이름"을 눌렀을 때만 나온다 (UI_CONCEPT §4-3, §4-4). */
 export function EntryItem({
   item,
   expanded,
@@ -100,6 +100,9 @@ export function EntryItem({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  // 이름 칸은 부를 때만. 접었다 다시 펼치면 닫힌 채로 시작한다
+  const [namingOpen, setNamingOpen] = useState(false);
+  if (!expanded && namingOpen) setNamingOpen(false);
   const nameInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const attached = useMemo(() => item.namings ?? [], [item.namings]);
   const continues = item.continues ?? [];
@@ -164,9 +167,9 @@ export function EntryItem({
     if (finePointer) nameInputRef.current?.focus();
   }
 
-  // 웹: Esc로 접기
+  // 웹: Esc로 이름 칸 닫기
   function onNameKeyPress(e: { nativeEvent: { key: string } }) {
-    if (e.nativeEvent.key === 'Escape') onToggle();
+    if (e.nativeEvent.key === 'Escape') setNamingOpen(false);
   }
 
   const colorOn = useColorOn();
@@ -184,7 +187,7 @@ export function EntryItem({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityHint={expanded ? '접기' : '펼쳐서 이름 붙이기'}
+        accessibilityHint={expanded ? '접기' : '펼치기'}
         onPress={onToggle}>
         {expanded && (
           <Text style={[styles.meta, { color: c.muted }]}>
@@ -243,15 +246,39 @@ export function EntryItem({
         </View>
       )}
 
+      {/* 펼치는 건 다시 읽으려는 것. 할 수 있는 일은 작은 글자로만 두고 먼저 묻지 않는다 */}
+      {expanded && (
+        <View style={styles.actions}>
+          {!item.pending && onContinue && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="이 기록에 이어서 새 기록 쓰기"
+              onPress={() => onContinue(item)}
+              hitSlop={8}>
+              <Text style={[styles.actionText, { color: c.muted }]}>이어 쓰기</Text>
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: namingOpen }}
+            accessibilityHint={namingOpen ? '이름 칸 닫기' : '이 기록에 이름 붙이기'}
+            onPress={() => setNamingOpen((o) => !o)}
+            hitSlop={8}>
+            <Text style={[styles.actionText, { color: c.muted }]}>이름</Text>
+          </Pressable>
+        </View>
+      )}
+
       {expanded &&
+        namingOpen &&
         (item.pending ? (
           <Text style={[styles.hint, { color: c.muted }]}>서버에 올라간 뒤에 이름을 붙일 수 있어요.</Text>
         ) : (
           <View style={styles.namer}>
             <TextInput
               ref={nameInputRef}
-              // 펼치는 건 대개 이름을 붙이려는 것. 데스크톱에서는 바로 쓸 수 있게
-              autoFocus={finePointer}
+              // "이름"을 눌러 연 것이니 바로 쓸 수 있게
+              autoFocus
               onKeyPress={onNameKeyPress}
               // 붙인 뒤에도 커서를 그대로 둔다: 이름을 연달아 붙일 수 있게
               submitBehavior="submit"
@@ -295,17 +322,6 @@ export function EntryItem({
             {message && <Text style={[styles.hint, { color: c.muted }]}>{message}</Text>}
           </View>
         ))}
-
-      {expanded && !item.pending && onContinue && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint="이 기록에 이어서 새 기록 쓰기"
-          onPress={() => onContinue(item)}
-          hitSlop={8}
-          style={styles.continueButton}>
-          <Text style={[styles.continueText, { color: c.muted }]}>이어 쓰기</Text>
-        </Pressable>
-      )}
 
       {/* 내가 직접 이은 기록 (EntryLink). 닮은 기록보다 먼저, 내가 만든 연결이니까 */}
       {expanded && continues.length > 0 && (
@@ -368,8 +384,8 @@ const styles = StyleSheet.create({
   },
   suggestionText: { fontSize: 14, textDecorationLine: 'underline' },
   hint: { fontSize: 13 },
-  continueButton: { alignSelf: 'flex-start', marginTop: 2 },
-  continueText: { fontSize: 14, textDecorationLine: 'underline' },
+  actions: { flexDirection: 'row', columnGap: 18, marginTop: 2 },
+  actionText: { fontSize: 14, textDecorationLine: 'underline' },
   related: { gap: 10, marginTop: 10 },
   relatedHeading: { fontSize: 13 },
   relatedItem: { borderLeftWidth: 2, paddingLeft: 12, gap: 2 },
