@@ -14,6 +14,9 @@ import type { ServerSettings } from './settings';
 const DRAFT_KEY = 'zf:draft';
 const OUTBOX_KEY = 'zf:outbox';
 
+/** 기록 하나의 최대 길이. 서버와 같은 값 (backend/core/schemas.py). 넘는 글이 outbox에 들어가면 뒤의 기록까지 막힌다 */
+export const MAX_CONTENT_LENGTH = 10_000;
+
 export const source: Source = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web';
 
 export async function loadDraft(): Promise<string> {

@@ -9,7 +9,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            count = ensure_embeddings()
+            count = ensure_embeddings(guarded=False)
         except EmbeddingUnavailable as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(f"임베딩한 기록: {count}개")

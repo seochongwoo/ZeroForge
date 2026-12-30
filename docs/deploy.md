@@ -16,6 +16,8 @@
 | `DJANGO_ALLOWED_HOSTS` | 배포 도메인 (예: `zeroforge.up.railway.app`). **Railway는 자동이라 필요 없음** |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://` + 배포 도메인 (관리 화면 로그인용). **Railway는 자동이라 필요 없음** |
 | `VOYAGE_API_KEY` | 임베딩 키 (Step 8, [ADR 0004](decisions/0004-embeddings.md)). 없어도 쓰기·읽기·이름은 동작하고, 검색 계층만 503 |
+| `EMBEDDING_DAILY_LIMIT` | 하루에 새로 임베딩할 기록 수 (기본 300). `0`이면 유료 호출을 바로 끈다. 이미 만든 임베딩으로 찾는 것은 계속된다 |
+| `DJANGO_ADMIN_ENABLED` | 관리 화면(`/admin/`)이 필요할 때만 `true`. 기본은 닫혀 있다. 다 쓰면 다시 지운다 |
 
 무작위 값 만들기:
 
@@ -33,7 +35,7 @@ pgvector 확장은 마이그레이션(`0003_entry_embedding`)이 켠다. 호스�
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
-관리 화면 계정 (호스팅의 셸/콘솔에서):
+관리 화면이 필요하면 `DJANGO_ADMIN_ENABLED=true`를 넣고 계정을 만든다 (호스팅의 셸/콘솔에서):
 
 ```bash
 python manage.py createsuperuser

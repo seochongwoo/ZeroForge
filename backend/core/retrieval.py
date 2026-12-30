@@ -6,7 +6,10 @@
 
 from dataclasses import dataclass
 
-from django.db import transaction
+from django.conf import settings
+from django.core.cache import cache
+from django.db import connection, transaction
+from django.utils import timezone
 from pgvector.django import CosineDistance
 
 from . import embeddings
@@ -26,6 +29,12 @@ DEFAULT_LIMIT = 5
 # 0.6 이상은 다 관련 있어 보였다. 기록이 늘면 다시 본다. 가산점이 아니라 유사도 자체에 건다
 MIN_SIMILARITY = 0.6
 
+# 임베딩에 실패하면 이만큼 쉰다. 기록을 펼칠 때마다 실패할 호출을 되풀이하지 않게
+PAUSE_SECONDS = 60
+PAUSED_KEY = "embedding-paused"
+# 임베딩을 한 번에 하나씩만 만들기 위한 PostgreSQL 잠금 번호 (다른 곳과 겹치지 않는 아무 수)
+EMBEDDING_LOCK = 20_261_230
+
 
 @dataclass
 class ContextItem:
@@ -36,22 +45,50 @@ class ContextItem:
     score: float
 
 
-def ensure_embeddings() -> int:
+def _missing_embeddings():
+    # 색만 남긴 기록은 의미를 잴 글이 없다
+    return (
+        Entry.objects.exclude(embedding__model=embeddings.current_model())
+        .exclude(content="")
+        .order_by("written_at", "id")
+    )
+
+
+def _left_today() -> int:
+    """오늘 더 임베딩할 수 있는 기록 수."""
+    midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    made = EntryEmbedding.objects.filter(updated_at__gte=midnight).count()
+    return max(0, settings.EMBEDDING_DAILY_LIMIT - made)
+
+
+def ensure_embeddings(*, guarded: bool = True) -> int:
     """임베딩이 없거나 지금 모델과 다른 기록을 임베딩한다. 만든 개수를 돌려준다.
 
     쓰기 경로에는 넣지 않는다: 공급사가 멈춰도 기록 저장은 늦어지거나 실패하면 안 된다.
+
+    유료 호출이라 화면에서 부를 때(guarded)는 울타리를 둔다: 하루 한도, 실패한 뒤 잠시 쉬기.
+    직접 실행하는 embed_entries 명령은 모델을 바꿀 때 전부 다시 만들 수 있게 한도를 적용하지 않는다.
     """
-    model = embeddings.current_model()
-    # 색만 남긴 기록은 의미를 잴 글이 없다
-    missing = list(
-        Entry.objects.exclude(embedding__model=model).exclude(content="").order_by("written_at", "id")
-    )
-    if not missing:
+    if not _missing_embeddings().exists():
         return 0
-    vectors = embeddings.embed_texts([e.content for e in missing])
-    with transaction.atomic():
-        for entry, vector in zip(missing, vectors, strict=True):
-            EntryEmbedding.objects.update_or_create(entry=entry, defaults={"model": model, "vector": vector})
+    if guarded and cache.get(PAUSED_KEY):
+        raise embeddings.EmbeddingUnavailable("방금 임베딩에 실패해 잠시 쉬고 있습니다")
+    try:
+        with transaction.atomic():
+            # 한 번에 하나씩. 겹친 요청이 같은 글을 두 번 보내 비용이 두 번 들지 않게, 기다린 쪽은 다시 센다
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [EMBEDDING_LOCK])
+            missing = _missing_embeddings()
+            missing = list(missing[: _left_today()] if guarded else missing)
+            if not missing:
+                return 0
+            vectors = embeddings.embed_texts([e.content for e in missing])
+            model = embeddings.current_model()
+            for entry, vector in zip(missing, vectors, strict=True):
+                EntryEmbedding.objects.update_or_create(entry=entry, defaults={"model": model, "vector": vector})
+    except embeddings.EmbeddingUnavailable:
+        cache.set(PAUSED_KEY, True, PAUSE_SECONDS)
+        raise
     return len(missing)
 
 
@@ -75,7 +112,13 @@ def get_history_context(
     if not entry.content or not Entry.objects.filter(written_at__lt=entry.written_at).exists():
         return []
     ensure_embeddings()
-    query = EntryEmbedding.objects.get(entry=entry).vector
+    query = (
+        EntryEmbedding.objects.filter(entry=entry, model=embeddings.current_model())
+        .values_list("vector", flat=True)
+        .first()
+    )
+    if query is None:
+        raise embeddings.EmbeddingUnavailable("오늘 새로 만들 수 있는 임베딩을 다 썼습니다")
 
     candidates = list(
         EntryEmbedding.objects.filter(model=embeddings.current_model(), entry__written_at__lt=entry.written_at)

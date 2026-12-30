@@ -3,12 +3,14 @@ import json
 from datetime import datetime, timedelta
 from uuid import UUID
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Prefetch, Q
 from django.db.models.functions import Greatest
 from django.shortcuts import get_object_or_404
 from ninja import NinjaAPI, Query, Status
 from ninja.errors import HttpError
+from ninja.throttling import AuthRateThrottle
 
 from .auth import TokenAuth
 from .embeddings import EmbeddingUnavailable
@@ -16,7 +18,25 @@ from .models import Entry, EntryLink, Naming, NamingLink, NamingVersion
 from .retrieval import MIN_SIMILARITY, get_history_context
 from .schemas import ContextItemOut, EntryIn, EntryOut, EntryPage, NameIn, NamingDetail, NamingOut, ResurfaceOut
 
-api = NinjaAPI(title="ZeroForge", version="0.1", auth=TokenAuth(), urls_namespace="api")
+
+class ContextThrottle(AuthRateThrottle):
+    """닮은 기록은 유료 호출로 이어질 수 있어 따로, 더 낮게 센다."""
+
+    scope = "context"
+
+
+# 횟수는 서버 프로세스마다 따로 센다(기본 메모리 캐시). 프로세스가 2개면 실제 한도는 최대 두 배다.
+# 정확한 상한이 아니라, 잘못된 반복이나 새어 나간 토큰의 폭주를 막는 울타리다
+api = NinjaAPI(
+    title="ZeroForge",
+    version="0.1",
+    auth=TokenAuth(),
+    urls_namespace="api",
+    throttle=[AuthRateThrottle("300/m")],
+    # API 설명서는 개발할 때만
+    docs_url="/docs" if settings.DEBUG else None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
+)
 
 MAX_LIMIT = 200
 
@@ -111,7 +131,11 @@ def resurface(request, now: datetime):
     return []
 
 
-@api.get("/entries/{entry_id}/context", response={200: list[ContextItemOut], 503: dict})
+@api.get(
+    "/entries/{entry_id}/context",
+    response={200: list[ContextItemOut], 503: dict},
+    throttle=[ContextThrottle("60/m")],
+)
 def history_context(
     request,
     entry_id: UUID,

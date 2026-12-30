@@ -8,6 +8,7 @@ from pathlib import Path
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -46,6 +47,14 @@ ZF_TOKEN = env("ZF_TOKEN", "")
 # 임베딩 (Step 8, ADR 0004). 키가 없으면 검색 계층만 503을 돌려주고 나머지는 그대로 동작한다
 VOYAGE_API_KEY = env("VOYAGE_API_KEY", "")
 EMBEDDING_MODEL = env("EMBEDDING_MODEL", "voyage-4")
+# 하루(서울 시간)에 새로 임베딩할 기록 수. 토큰이 새어 나가도 유료 호출이 끝없이 늘지 않게 한다. 0이면 새 호출을 끈다
+EMBEDDING_DAILY_LIMIT = int(env("EMBEDDING_DAILY_LIMIT", "300"))
+
+# 요청 본문의 최대 크기. 가장 긴 기록(schemas.MAX_CONTENT_LENGTH)보다 넉넉하다
+DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+
+# 관리 화면은 필요할 때만 연다. 인터넷에 열린 로그인 화면에는 시도 횟수 제한이 없다
+ADMIN_ENABLED = env("DJANGO_ADMIN_ENABLED", "true" if DEBUG else "false").lower() == "true"
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -60,6 +69,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # 정적 파일 + Expo 웹 빌드를 Django가 직접 서빙한다 (ADR 0003)
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
@@ -144,10 +154,28 @@ CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 if RAILWAY_PUBLIC_DOMAIN:
     CSRF_TRUSTED_ORIGINS += [f"https://{RAILWAY_PUBLIC_DOMAIN}"]
 
+# 웹 화면은 우리 서버의 스크립트만 실행하고 우리 서버로만 통신한다.
+# 웹은 토큰을 브라우저 저장소에 두므로, 바깥 스크립트가 끼어들어 토큰을 빼내기 어렵게 한다
+WEB_CSP = {
+    "default-src": [CSP.SELF],
+    # React Native Web은 스타일을 문서 안에 직접 넣는다
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "img-src": [CSP.SELF, "data:"],
+    "font-src": [CSP.SELF, "data:"],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+# 개발 중에는 API 설명서(/api/docs)가 바깥 스크립트를 쓰므로 켜지 않는다
+SECURE_CSP = {} if DEBUG else WEB_CSP
+
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = env("DJANGO_SECURE_SSL_REDIRECT", "true").lower() == "true"
     # 호스팅의 헬스체크는 보통 내부 http로 들어온다
     SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+    # 브라우저가 30일 동안 https로만 접속한다
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
