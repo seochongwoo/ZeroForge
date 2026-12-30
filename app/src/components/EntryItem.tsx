@@ -42,6 +42,11 @@ export function formatClock(iso: string): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** 비어 있지 않은 첫 줄 */
+function firstLine(text: string): string {
+  return text.trim().split('\n', 1)[0].trim();
+}
+
 type Props = {
   item: Row;
   expanded: boolean;
@@ -194,12 +199,25 @@ export function EntryItem({
             {formatClock(item.written_at)} · {SOURCE_LABEL[item.source]}
           </Text>
         )}
-        {/* 이어 쓴 기록이면, 무엇에 이어서인지 조용히. 펼치면 옛 기록이 그 자리에 놓인다 */}
-        {continues.length > 0 && (
-          <Text style={[styles.meta, { color: c.muted }]}>
-            ↳ {continues.map((r) => shortDate(r.written_at)).join(', ')} 기록에 이어서
+        {/* 이어 쓴 기록이면, 무엇에 이어서인지 조용히. 날짜만으로는 떠오르지 않아서 옛 기록의 첫 줄을 함께 둔다.
+            펼치면 옛 기록 전체가 아래에 놓이므로 날짜만 남긴다 */}
+        {continues.map((r) => (
+          <Text key={r.id} numberOfLines={1} style={[styles.meta, { color: c.muted }]}>
+            ↳ {shortDate(r.written_at)}
+            {expanded ? (
+              ' 기록에 이어서'
+            ) : r.content ? (
+              <Text style={{ fontFamily: fonts.serif }}> · {firstLine(r.content)}</Text>
+            ) : (
+              r.color && (
+                <>
+                  {' '}
+                  <ColorDot color={r.color} />
+                </>
+              )
+            )}
           </Text>
-        )}
+        ))}
         {item.content ? (
           <Text style={[styles.content, layout.body, { color: c.ink, fontFamily: fonts.serif }]}>
             {pendingMark}
