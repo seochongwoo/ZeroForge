@@ -31,5 +31,6 @@ USER zeroforge
 
 ENV PORT=8000
 EXPOSE 8000
-# 시작할 때 마이그레이션을 적용하고 gunicorn을 띄운다
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind 0.0.0.0:${PORT} --workers 2 --access-logfile -"]
+# 시작할 때 마이그레이션을 적용하고 gunicorn을 띄운다.
+# 스레드를 두어, 임베딩 공급사를 기다리는 요청이 있어도 쓰기와 읽기가 막히지 않게 한다
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind 0.0.0.0:${PORT} --workers 2 --threads 4 --access-logfile -"]

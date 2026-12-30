@@ -6,9 +6,14 @@ from ninja import Schema
 from pydantic import Field, field_validator, model_validator
 
 
+# 기록 하나의 최대 길이. 앱도 같은 값에서 멈춘다 (app/src/lib/outbox.ts의 MAX_CONTENT_LENGTH).
+# 기록은 그대로 임베딩 공급사로 가므로, 길이가 곧 비용이다
+MAX_CONTENT_LENGTH = 10_000
+
+
 class EntryIn(Schema):
     id: UUID
-    content: str = ""
+    content: str = Field(default="", max_length=MAX_CONTENT_LENGTH)
     source: Literal["web", "ios", "android"]
     written_at: datetime
     # 고른 색. 바탕 팔레트는 앱에 있고, 서버는 형식만 본다 (팔레트가 바뀌어도 옛 색은 그대로 남는다)

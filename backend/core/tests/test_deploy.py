@@ -1,6 +1,11 @@
 """배포 형태 테스트: 헬스체크, 같은 주소에서 웹 앱 서빙 (ADR 0003)."""
 
+import importlib
+
 import pytest
+from django.urls import clear_url_caches
+
+from config import urls
 
 
 @pytest.mark.django_db
@@ -42,10 +47,35 @@ def test_api_paths_are_not_swallowed_by_web_app(client, web_build, path):
     assert b"<title>ZeroForge</title>" not in res.content
 
 
-def test_admin_is_not_swallowed_by_web_app(client, web_build):
+def reload_urls():
+    clear_url_caches()
+    importlib.reload(urls)
+
+
+@pytest.fixture
+def admin_enabled(settings, request):
+    """ADMIN_ENABLED 값에 맞춰 주소를 다시 읽고, 끝나면 되돌린다."""
+    original = settings.ADMIN_ENABLED
+    settings.ADMIN_ENABLED = request.param
+    reload_urls()
+    yield
+    settings.ADMIN_ENABLED = original
+    reload_urls()
+
+
+@pytest.mark.parametrize("admin_enabled", [True], indirect=True)
+def test_admin_is_not_swallowed_by_web_app(client, web_build, admin_enabled):
     res = client.get("/admin/")
     assert res.status_code == 302  # 로그인 화면으로
     assert "/admin/login/" in res["Location"]
+
+
+@pytest.mark.parametrize("admin_enabled", [False], indirect=True)
+@pytest.mark.parametrize("path", ["/admin/", "/admin/login/"])
+def test_admin_can_be_closed(client, web_build, admin_enabled, path):
+    res = client.get(path)
+    assert res.status_code == 404
+    assert b"<title>ZeroForge</title>" not in res.content
 
 
 @pytest.mark.django_db

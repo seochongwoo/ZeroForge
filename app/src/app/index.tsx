@@ -9,7 +9,7 @@ import { shortDate } from '@/components/Stream';
 import { TopBar } from '@/components/TopBar';
 import { getResurface, type EntryRef, type Resurfaced } from '@/lib/api';
 import { takeCarried } from '@/lib/continuing';
-import { enqueue, flushOutbox, loadDraft, nowWithOffset, saveDraft } from '@/lib/outbox';
+import { enqueue, flushOutbox, loadDraft, MAX_CONTENT_LENGTH, nowWithOffset, saveDraft } from '@/lib/outbox';
 import { hideToday, isHiddenToday, loadResurfaceOn, useColorOn } from '@/lib/prefs';
 import { loadSettings, type ServerSettings } from '@/lib/settings';
 import { COLUMN_MAX, fonts, noOutline, useColors, useLayout } from '@/lib/theme';
@@ -96,9 +96,14 @@ export default function WriteScreen() {
     saveDraft(value);
   }
 
+  // 너무 긴 글은 자르지 않고 남기기만 멈춘다. 쓴 글은 입력칸에 그대로 있다
+  const tooLong = text.length > MAX_CONTENT_LENGTH;
+  const canSave = !tooLong && (text.trim().length > 0 || chosenColor !== null);
+  const shownNotice = tooLong ? '한 번에 1만 자까지 남길 수 있어요. 나눠서 남겨 주세요.' : notice;
+
   async function onSave() {
     // 글이 없어도 색을 골랐으면 남긴다
-    if (!text.trim() && !chosenColor) return;
+    if (!canSave) return;
     const content = text.trim() ? text : '';
     const continues = continuing ? [continuing.id] : [];
     const picked = chosenColor;
@@ -117,8 +122,6 @@ export default function WriteScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: true });
     setTimeout(() => inputRef.current?.focus(), 50);
   }, []);
-
-  const canSave = text.trim().length > 0 || chosenColor !== null;
 
   // 웹: Ctrl/⌘ + Enter로 남기기 (§4-1)
   function onKeyPress(e: { nativeEvent: { key: string; ctrlKey?: boolean; metaKey?: boolean } }) {
@@ -190,7 +193,7 @@ export default function WriteScreen() {
       <View style={styles.actions}>
         <View style={styles.actionsLeft}>
           {colorOn && <ColorButton color={color} open={pickerOpen} onPress={() => setPickerOpen((o) => !o)} />}
-          {notice && <Text style={[styles.notice, { color: c.muted }]}>{notice}</Text>}
+          {shownNotice && <Text style={[styles.notice, { color: c.muted }]}>{shownNotice}</Text>}
         </View>
         <Pressable
           accessibilityRole="button"

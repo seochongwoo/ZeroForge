@@ -1,4 +1,5 @@
 import pytest
+from django.core.cache import cache
 
 
 @pytest.fixture(autouse=True)
@@ -10,3 +11,9 @@ def _http_test_client(settings):
     리다이렉트 자체는 core/tests/test_security.py에서 따로 확인한다.
     """
     settings.SECURE_SSL_REDIRECT = False
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    """요청 횟수와 임베딩 쉬는 시간이 다음 테스트로 이어지지 않게 한다."""
+    cache.clear()

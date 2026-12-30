@@ -9,7 +9,8 @@ class TokenAuth(HttpBearer):
 
     def authenticate(self, request, token):
         expected = settings.ZF_TOKEN
-        # 토큰이 설정되지 않았으면 모든 요청을 거부한다
-        if expected and secrets.compare_digest(token, expected):
+        # 토큰이 설정되지 않았으면 모든 요청을 거부한다.
+        # 바이트로 비교한다: 문자열 비교는 ASCII가 아닌 토큰에서 예외가 나 401 대신 500이 된다
+        if expected and secrets.compare_digest(token.encode(), expected.encode()):
             return token
         return None
